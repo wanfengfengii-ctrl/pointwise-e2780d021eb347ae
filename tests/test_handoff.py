@@ -1,0 +1,58 @@
+from tests.support import GuideTestCase, prompt_for
+
+
+class HandoffTests(GuideTestCase):
+    def test_close_and_readback(self):
+        pair = self.services
+        opened = pair.open('handoff-call')
+        call_id = opened['call_id']
+        self.failure('call_not_closed', pair.guide, 'review_get', call_id=call_id)
+        self.failure('shift_copy_not_found', pair.guide, 'review_get', shift_id=1)
+        self.failure('call_not_found', pair.guide, 'call_close', call_id=999, request_id='unknown-call')
+        two = pair.play(prompt_for(opened, 2))
+        first = pair.select(opened, 2, 'first-choice')
+        second = pair.select(opened, 2, 'second-choice')
+        self.assertEqual(first['source'], second['source'])
+        three = pair.play(prompt_for(opened, 3))
+        missed = pair.select(opened, 9, 'unheard-nine')
+        self.assertEqual(missed['status'], 'unheard')
+        closed = pair.guide('call_close', call_id=call_id, request_id='close-handoff')
+        self.assertEqual(closed['status'], 'closed')
+        self.assertEqual(closed['play_cutoff'], three['seq'])
+        self.assertEqual(closed['selection_cutoff'], second['selection_seq'])
+        self.assertEqual(pair.guide('close_get', request_id='close-handoff'), closed)
+        self.assertEqual(pair.play(prompt_for(opened, 9))['status'], 'closed')
+        self.assertEqual(pair.play(prompt_for(opened, 2)), two)
+        self.failure('call_not_active', pair.select, opened, 2, 'after-close')
+        self.assertEqual(pair.select(opened, 2, 'first-choice'), first)
+        copy = pair.guide('review_get', call_id=call_id)
+        self.assertEqual(copy['plays'], [two, three])
+        self.assertEqual(copy['selections'], [first, second])
+        self.assertEqual(copy['unmatched_play_seqs'], [three['seq']])
+        self.assertEqual(copy['differences'], [])
+        self.assertEqual(copy['recordings']['fossil']['content'], '青石录音：古海螺化石')
+        self.assertEqual(copy['recordings']['shards']['content'], '青石录音：窑址瓷片')
+        pair.publish({2: 'ceramics', 3: 'glass'}, 'later-edition')
+        pair.reopen()
+        self.assertEqual(pair.guide('review_get', shift_id=copy['shift_id']), copy)
+        self.assertEqual(pair.guide('review_get', call_id=call_id), copy)
+        self.assertEqual(pair.guide('call_close', call_id=call_id, request_id='close-handoff'), closed)
+
+    def test_lost_close_reply_keeps_cutoff(self):
+        pair = self.services
+        opened = pair.open('close-with-loss')
+        played = pair.play(prompt_for(opened, 2))
+        chosen = pair.select(opened, 2, 'chosen-before-close')
+        pair.drop_once('after', 'stop_turn', 'lost-close')
+        pending = pair.guide('call_close', call_id=opened['call_id'], request_id='lost-close')
+        self.assertEqual(pending['status'], 'pending')
+        self.assertEqual(pair.select(opened, 2, 'during-close')['status'], 'pending')
+        self.assertEqual(pair.play(prompt_for(opened, 3))['status'], 'closed')
+        self.failure('call_not_closed', pair.guide, 'review_get', call_id=opened['call_id'])
+        pair.reopen()
+        closed = pair.guide('call_close', call_id=opened['call_id'], request_id='lost-close')
+        self.assertEqual(closed['play_cutoff'], played['seq'])
+        self.assertEqual(closed['selection_cutoff'], chosen['selection_seq'])
+        copy = pair.guide('review_get', call_id=opened['call_id'])
+        self.assertEqual(copy['plays'], [played])
+        self.assertEqual(copy['selections'], [chosen])
