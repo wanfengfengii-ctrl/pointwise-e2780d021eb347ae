@@ -6,6 +6,7 @@ from playout.install import get_install_result, get_installed_edition, install_e
 from playout.queue import queue_menu
 from playout.receipts import get_delivery_result, get_first_play, list_turn_plays
 from playout.rounds import get_playout_turn, stop_turn
+from playout.swap import register_swap, swap_play, swap_state
 
 
 SCHEMA = '''
@@ -38,6 +39,14 @@ CREATE INDEX IF NOT EXISTS plays_in_turn ON plays(turn_id, seq);
 CREATE TABLE IF NOT EXISTS deliveries (
     request_id TEXT PRIMARY KEY, result TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS swaps (
+    swap_id TEXT PRIMARY KEY, call_id INTEGER NOT NULL UNIQUE, turn_id INTEGER NOT NULL REFERENCES playout_turns(id),
+    digits TEXT NOT NULL, entries TEXT NOT NULL, arguments TEXT NOT NULL, receipt TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS swap_deliveries (
+    request_id TEXT PRIMARY KEY, swap_id TEXT NOT NULL REFERENCES swaps(swap_id),
+    digit INTEGER NOT NULL, play_seq INTEGER NOT NULL UNIQUE REFERENCES plays(seq)
+);
 '''
 
 
@@ -62,6 +71,9 @@ def make_playout_server(db_path, host='127.0.0.1', port=0, *, before=None, after
         'installed_get': get_installed_edition,
         'stop_turn': stop_turn,
         'turn_plays': turn_plays,
+        'swap_register': register_swap,
+        'swap_play': swap_play,
+        'swap_state': swap_state,
     }
     return make_server(host, port, db_path, routes, before=before, after=after)
 

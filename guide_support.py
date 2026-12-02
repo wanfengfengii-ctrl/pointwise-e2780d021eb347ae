@@ -20,6 +20,15 @@ class Unavailable(Exception):
     pass
 
 
+class Accepted:
+    """Wrap a response body that must be delivered with HTTP 202."""
+
+    __slots__ = ('value',)
+
+    def __init__(self, value):
+        self.value = value
+
+
 def identifier(value):
     if not isinstance(value, str) or not value.strip() or len(value) > 128:
         raise GuideError(400, 'invalid_identifier')
@@ -150,6 +159,11 @@ def make_server(host, port, path, routes, *, before=None, after=None):
             if after is not None and after(operation, payload, result):
                 self.close_connection = True
                 return
-            self.send_json(200, result)
+            if isinstance(result, Accepted):
+                result = result.value
+                status = 202
+            else:
+                status = 200
+            self.send_json(status, result)
 
     return ThreadingHTTPServer((host, port), Handler)

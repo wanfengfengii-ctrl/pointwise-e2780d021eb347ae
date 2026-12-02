@@ -2,8 +2,11 @@
 import sys
 import unittest
 
+import check_swap
+
 
 def main():
+    swap_status = check_swap.main()
     suite = unittest.defaultTestLoader.discover('tests', top_level_dir='.')
     if suite.countTestCases():
         result = unittest.TextTestRunner(verbosity=2).run(suite)
@@ -17,12 +20,12 @@ def main():
     ):
         for test in failed_cases:
             print(f'{status} {test.id()}')
-    successful = result.testsRun > 0 and result.wasSuccessful()
+    successful = result.testsRun > 0 and result.wasSuccessful() and swap_status == 0
     print(f'TEST SUMMARY total={result.testsRun} failures={len(result.failures)} '
           f'errors={len(result.errors)} skipped={len(result.skipped)} '
           f'expected_failures={len(result.expectedFailures)} '
           f'unexpected_successes={len(result.unexpectedSuccesses)} '
-          f'result={"PASS" if successful else "FAIL"}')
+          f'swap_check={swap_status} result={"PASS" if successful else "FAIL"}')
     return 0 if successful else 1
 
 

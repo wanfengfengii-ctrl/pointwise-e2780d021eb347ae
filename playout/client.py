@@ -34,3 +34,15 @@ class PlayoutClient:
 
     def list_turn_plays(self, turn_id, cutoff=None):
         return self._request('turn_plays', turn_id=turn_id, cutoff=cutoff)
+
+    def register_swap(self, swap_id, call_id, turn_id, digits, entries):
+        return self._request(
+            'swap_register', swap_id=swap_id, call_id=call_id, turn_id=turn_id,
+            digits=digits, entries=entries,
+        )
+
+    def swap_play(self, swap_id, digit, request_id):
+        return self._request('swap_play', swap_id=swap_id, digit=digit, request_id=request_id)
+
+    def swap_state(self, swap_id):
+        return self._request('swap_state', swap_id=swap_id)

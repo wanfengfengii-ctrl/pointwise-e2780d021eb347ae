@@ -36,3 +36,14 @@
 `.pointwise-runtime.json` 保留原回归和原演示命令，另登记双端的启动入口。启动后可用 `GET /health` 查到现场 HTTP 地址。`README.md` 中的两个独立启动命令也可沿用。给新功能补充能实际发请求、核对结果并在失败时返回非零退出码的本地核验。
 
 `python3 -B swap_fixture.py` 执行冻结业务对照。它用现有普通提示检查延迟回答、已实播失答后的原执复领、目录互换对旧来电及新来电的不同效果，以及原交班读回。`SwapFixturePair` 可通过 `pause_once` 暂停指定现场请求或回答，通过 `drop_once` 丢弃一次请求或回答，通过 `reopen` 重开同一对库。`before` 是处理请求前，`after` 是实执已可查询而尚未回复时。夹具使用原 HTTP 服务。
+
+`python3 -B check_swap.py` 是换听的本地核验：临时启动两端真实 HTTP 服务，用两个已实播且指向不同讲解的键办理互换，逐句核对提示与出处，模拟第二句应答丢失后仍生效，并核对交班。任一不符即以非零退出码结束。`check_project.py` 会先跑它再跑原回归。
+
+## 实现口径
+
+- `swap_open` 校验两个键各自的原实播提示（`first_play`）齐备且指向不同讲解，否则按资格不符返回 409；登记只定义两句新提示，未发起任何实播。
+- 现场按任意顺序逐句办理；谁先谁后只记录 `seq` 顺位。两句齐播时 `swap_get.status` 变为 `effective`、`effective` 为布尔真，互换同时换绑。
+- 全馆公布 `policy: keep_old`：半组期间两键照旧选听原提示。另一种公布口径 `pause` 会让两键同时暂候（返回 202）。编码开关集中在 `calls/swap.py` 的 `GALLERY_SWAP_POLICY`。
+- 第二句应答丢失时，导览端从现场 `swap_state` 重读实播历史，仍判定生效；新按键随即按互换后的提示选听。
+- 关线以现场实停为准：两句未齐而关线终止则 `aborted`，`effective` 为假；齐播先成立则即使失答也记生效。现场不可证时 `swap_get` 返回 `pending`，交班也不封存。
+- 交班件在 `plays` 追加换听实播（与普通实播同列 `seq`），`swap` 记录终局与实执，`selections` 保留每笔选听及出处，`differences` 依赖 `swap` 判定当时所用的绑定。

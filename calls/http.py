@@ -6,6 +6,7 @@ from calls.journal import get_selection_result, list_selections
 from calls.menu import get_pending_prompts
 from calls.opening import get_call, open_call
 from calls.selection import select_explanation
+from calls.swap import swap_get, swap_open
 from catalog.drafts import get_preview, preview_catalog
 from catalog.history import get_edition, get_session
 from catalog.release import get_release_result, release_catalog
@@ -58,6 +59,12 @@ CREATE TABLE IF NOT EXISTS selections (
 CREATE TABLE IF NOT EXISTS shift_copies (
     id INTEGER PRIMARY KEY, call_id INTEGER NOT NULL UNIQUE REFERENCES calls(id), snapshot TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS swaps (
+    swap_id TEXT PRIMARY KEY, call_id INTEGER NOT NULL UNIQUE REFERENCES calls(id),
+    open_request TEXT NOT NULL UNIQUE, digits TEXT NOT NULL, digit_a INTEGER NOT NULL,
+    digit_b INTEGER NOT NULL, policy TEXT NOT NULL, registered INTEGER NOT NULL DEFAULT 0,
+    plays TEXT
+);
 '''
 
 
@@ -107,6 +114,8 @@ def make_guide_server(db_path, playout_url, host='127.0.0.1', port=0):
         'call_close': partial(close_call, site),
         'close_get': get_close_result,
         'review_get': review_get,
+        'swap_open': partial(swap_open, site),
+        'swap_get': partial(swap_get, site),
     }
     return make_server(host, port, db_path, routes)
 

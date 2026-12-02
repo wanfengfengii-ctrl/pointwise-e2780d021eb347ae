@@ -2,7 +2,8 @@ import json
 
 from calls.journal import get_selection_cutoff
 from calls.opening import get_call
-from guide_support import GuideError, Unavailable, atomic, dumps, identifier, integer
+from calls.swap import get_call_swap
+from guide_support import Accepted, GuideError, Unavailable, atomic, dumps, identifier, integer
 
 
 def get_close_result(db, request_id):
@@ -35,11 +36,11 @@ def close_call(site, db, call_id, request_id):
     try:
         receipt = site.stop_turn(pending['turn_id'], request_id)
     except Unavailable:
-        return get_close_result(db, request_id)
+        return _defer_close(db, call_id, request_id)
     if (receipt.get('status'), receipt.get('turn_id'), receipt.get('request_id')) != (
         'stopped', pending['turn_id'], request_id,
     ):
-        return get_close_result(db, request_id)
+        return _defer_close(db, call_id, request_id)
     cutoff = integer(receipt['cutoff'], minimum=0)
     with atomic(db):
         current = get_close_result(db, request_id)
@@ -52,4 +53,12 @@ def close_call(site, db, call_id, request_id):
         )
         result = dict(current, status='closed', play_cutoff=cutoff, selection_cutoff=selection_cutoff)
         db.execute('UPDATE closes SET result = ? WHERE request_id = ?', (dumps(result), request_id))
-        return result
+    return result
+
+
+def _defer_close(db, call_id, request_id):
+    result = get_close_result(db, request_id)
+    if get_call_swap(db, call_id) is not None:
+        # An unprovable close on a swap-bearing call is reported as pending.
+        return Accepted(result)
+    return result
